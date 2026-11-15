@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse
 sys.path.append(str(Path(__file__).parent.parent))
 from beds24_client import Beds24Client  # noqa: E402
 
-from . import checkin_guide, registry_check, registry_room_assign, storage
+from . import checkin_guide, registry_check, registry_notify, registry_room_assign, storage
 from .classifier import classify_and_draft
 from .faq_knowledge_loader import load_faq
 from .line_notify import notify_irregular, reply_text, send_approval_request
@@ -234,6 +234,35 @@ def cron_daily():
         "room_assign_error": room_assign_error,
         "reminders_sent": reminders_sent,
         "reminders_error": reminders_error,
+    }
+
+
+@app.post("/cron/registry-notify")
+def cron_registry_notify():
+    """GitHub Actionsから1日1回呼び出す安全版の日次バッチ。/cron/dailyと違い、
+    ゲストへのメッセージ送信は一切行わない。未提出者の一覧はゲスト本人にではなく
+    オーナーのLINEに通知するだけに留める(フォームの構造不備で正しく記入済みの
+    ゲストにまで誤って催促が送られる実害があったため、ゲストへの自動送信は
+    安定するまで停止中)。"""
+    try:
+        room_assign_updates = registry_room_assign.main()
+        room_assign_error = None
+    except Exception as e:
+        room_assign_updates = None
+        room_assign_error = str(e)
+
+    try:
+        unsubmitted_count = registry_notify.main()
+        notify_error = None
+    except Exception as e:
+        unsubmitted_count = None
+        notify_error = str(e)
+
+    return {
+        "room_assign_updates": room_assign_updates,
+        "room_assign_error": room_assign_error,
+        "unsubmitted_count": unsubmitted_count,
+        "notify_error": notify_error,
     }
 
 

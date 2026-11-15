@@ -78,6 +78,40 @@ def upcoming_bookings(client, property_id, days_ahead=10):
     return [b for b in bookings if b.get("status") in ("new", "confirmed")]
 
 
+def find_unsubmitted(client, gc):
+    """宿泊者名簿が未提出の予約を一覧にする(ゲストへの送信は一切行わない)。
+    ゲスト自動催促(main)とオーナーへのLINE通知(registry_notify)の両方から使う共通ロジック。"""
+    today = dt.date.today()
+    results = []
+    for property_id in REGISTRY_SHEETS:
+        submitted = load_submitted_date_pairs(gc, property_id)
+        property_name = REGISTRY_SHEETS[property_id].get("name", str(property_id))
+        for booking in upcoming_bookings(client, property_id):
+            arrival = booking.get("arrival")
+            departure = booking.get("departure")
+            if (arrival, departure) in submitted:
+                continue  # 提出済み
+
+            days_until_checkin = (dt.date.fromisoformat(arrival) - today).days
+            tier = next(
+                (t for t, threshold in REMINDER_TIERS if days_until_checkin <= threshold), None
+            )
+            guest_name = f'{booking.get("firstName") or ""} {booking.get("lastName") or ""}'.strip()
+            results.append(
+                {
+                    "property_id": property_id,
+                    "property_name": property_name,
+                    "booking_id": booking.get("id"),
+                    "guest_name": guest_name,
+                    "arrival": arrival,
+                    "departure": departure,
+                    "days_until_checkin": days_until_checkin,
+                    "tier": tier,
+                }
+            )
+    return results
+
+
 def main():
     storage.init_db()
     client = Beds24Client()

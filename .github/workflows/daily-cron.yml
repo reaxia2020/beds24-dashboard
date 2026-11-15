@@ -1,4 +1,4 @@
-name: 宿泊者名簿 日次バッチ
+name: 宿泊者名簿 日次バッチ(ゲストへの自動送信なし・LINE通知のみ)
 
 on:
   schedule:
@@ -10,8 +10,8 @@ jobs:
   trigger:
     runs-on: ubuntu-latest
     steps:
-      - name: Call /cron/daily on Render
+      - name: Call /cron/registry-notify on Render
         run: |
-          curl -sS -X POST "https://beds24-dashboard.onrender.com/cron/daily" \
+          curl -sS -X POST "https://beds24-dashboard.onrender.com/cron/registry-notify" \
             --max-time 120 --retry 3 --retry-delay 15 --retry-all-errors \
             --fail-with-body

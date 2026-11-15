@@ -43,6 +43,46 @@ def notify_irregular(property_id, booking_id, guest_message, reason):
         pass  # 通知失敗はレビュー画面自体の動作をブロックしない
 
 
+def notify_missing_registry(entries):
+    """宿泊者名簿が未提出の予約一覧を、ゲストにではなくオーナーにLINEで知らせる。
+    ゲストへの自動催促(registry_check.main)を一時停止している間の代替手段として使う。
+    トークンが無ければ何もしない。"""
+    token = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
+    if not token:
+        return
+
+    if not entries:
+        text = "📋 宿泊者名簿チェック\n本日時点で未提出の予約はありません。"
+    else:
+        entries = sorted(entries, key=lambda e: e["days_until_checkin"])
+        lines = [
+            "📋 宿泊者名簿 未提出の予約一覧",
+            "(自動催促は停止中。ゲストへの連絡は手動でお願いします)",
+            "",
+        ]
+        for e in entries:
+            urgency = "🔴" if e["tier"] == "reminder_urgent" else "🟡"
+            lines.append(
+                f"{urgency} {e['property_name']} / {e['guest_name'] or '(氏名不明)'}\n"
+                f"   予約#{e['booking_id']} {e['arrival']}〜{e['departure']}"
+                f"(あと{e['days_until_checkin']}日)"
+            )
+        text = "\n".join(lines)
+
+    try:
+        requests.post(
+            BROADCAST_URL,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+            },
+            json={"messages": [{"type": "text", "text": text[:4900]}]},
+            timeout=10,
+        )
+    except requests.RequestException:
+        pass  # 通知失敗で日次バッチ全体を止めない
+
+
 def _truncate(text, limit):
     text = text or ""
     return text if len(text) <= limit else text[: limit - 1] + "…"
