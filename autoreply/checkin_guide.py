@@ -17,21 +17,15 @@ from beds24_client import Beds24Client  # noqa: E402
 from . import passport_verify, storage
 from .faq_knowledge_loader import load_faq
 from .google_sheets import get_sheet_client
-from .registry_completeness import check_row_complete, passport_check_inputs
+from .registry_completeness import (
+    check_row_complete,
+    passport_check_inputs,
+    registry_checkin_checkout,
+)
 from .registry_sheets import REGISTRY_SHEETS
 
 TIER = "checkin_guide"
 COUNTABLE_STATUSES = {"new", "confirmed"}
-
-
-def _parse_sheet_date(raw):
-    raw = (raw or "").strip()
-    for fmt in ("%Y/%m/%d", "%Y-%m-%d"):
-        try:
-            return dt.datetime.strptime(raw, fmt).date().isoformat()
-        except ValueError:
-            continue
-    return None
 
 
 def _resolve_room_entry(property_entry, room_id, unit_id):
@@ -63,9 +57,8 @@ def _matching_registry_row(gc, property_id, arrival, departure):
         return None, None
     header = rows[0]
     for row in rows[1:]:
-        if len(row) < 4:
-            continue
-        if _parse_sheet_date(row[2]) == arrival and _parse_sheet_date(row[3]) == departure:
+        checkin, checkout = registry_checkin_checkout(header, row)
+        if checkin == arrival and checkout == departure:
             return header, row
     return None, None
 

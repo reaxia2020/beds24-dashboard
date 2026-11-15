@@ -15,6 +15,7 @@ from beds24_client import Beds24Client  # noqa: E402
 
 from . import storage
 from .google_sheets import get_sheet_client
+from .registry_completeness import registry_checkin_checkout
 from .registry_sheets import REGISTRY_SHEETS
 
 # 到着日までの残り日数がこの値以下になったら、該当tierの催促を送る。
@@ -48,17 +49,6 @@ MESSAGE_TEMPLATES = {
 }
 
 
-def _parse_sheet_date(raw):
-    """シート上の日付表記(2025/11/29 など)をISO形式(YYYY-MM-DD)に正規化する。"""
-    raw = (raw or "").strip()
-    for fmt in ("%Y/%m/%d", "%Y-%m-%d"):
-        try:
-            return dt.datetime.strptime(raw, fmt).date().isoformat()
-        except ValueError:
-            continue
-    return None
-
-
 def load_submitted_date_pairs(gc, property_id):
     """このフォームで既に提出済みの(チェックイン日, チェックアウト日)の組の集合を返す。"""
     sheet_info = REGISTRY_SHEETS.get(property_id)
@@ -69,12 +59,10 @@ def load_submitted_date_pairs(gc, property_id):
     rows = ws.get_all_values()
     if len(rows) <= 1:
         return set()
+    header = rows[0]
     pairs = set()
     for row in rows[1:]:
-        if len(row) < 4:
-            continue
-        checkin = _parse_sheet_date(row[2])
-        checkout = _parse_sheet_date(row[3])
+        checkin, checkout = registry_checkin_checkout(header, row)
         if checkin and checkout:
             pairs.add((checkin, checkout))
     return pairs
