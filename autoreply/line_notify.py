@@ -13,9 +13,14 @@ BROADCAST_URL = "https://api.line.me/v2/bot/message/broadcast"
 REPLY_URL = "https://api.line.me/v2/bot/message/reply"
 LINE_API_URL = BROADCAST_URL  # 後方互換用エイリアス
 
+# 2026-12-08: LINE通知を一時停止中(ユーザー指示)。再開する際はこのフラグをFalseに戻す。
+LINE_NOTIFICATIONS_PAUSED = True
+
 
 def notify_irregular(property_id, booking_id, guest_message, reason):
     """イレギュラー案件が検知されたことをLINEに通知する(トークンが無い場合は何もしない)。"""
+    if LINE_NOTIFICATIONS_PAUSED:
+        return
     token = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
     if not token:
         return
@@ -47,6 +52,8 @@ def notify_missing_registry(entries):
     """宿泊者名簿が未提出の予約一覧を、ゲストにではなくオーナーにLINEで知らせる。
     ゲストへの自動催促(registry_check.main)を一時停止している間の代替手段として使う。
     トークンが無ければ何もしない。"""
+    if LINE_NOTIFICATIONS_PAUSED:
+        return
     token = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
     if not token:
         return
@@ -90,6 +97,8 @@ def _truncate(text, limit):
 
 def send_approval_request(beds24_message_id, property_id, booking_id, guest_message, draft_reply):
     """FAQ回答案をLINEに送り、ボタンで承認/却下できるようにする(トークンが無ければ何もしない)。"""
+    if LINE_NOTIFICATIONS_PAUSED:
+        return
     token = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
     if not token:
         return
@@ -139,6 +148,8 @@ def send_approval_request(beds24_message_id, property_id, booking_id, guest_mess
 
 def reply_text(reply_token, text):
     """postbackイベントへの応答として、承認/却下の結果をLINEに返信する(Reply APIは無料枠対象外)。"""
+    if LINE_NOTIFICATIONS_PAUSED:
+        return
     token = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
     if not token or not reply_token:
         return
