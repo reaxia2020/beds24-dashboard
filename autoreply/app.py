@@ -283,7 +283,7 @@ def cron_checkin_guide():
 CLEANING_PROPERTY_IDS = [328093, 328094, 329645]  # kiryo(生野東)・Tama Riversideは清掃会社向けの対象外
 
 
-def build_cleaning_schedule(days_ahead=60):
+def build_cleaning_schedule(days_ahead=60, property_ids=None):
     """今日から指定日数分の、物件・部屋ごとのチェックアウト(清掃要)予定を作る。
     同じ部屋に同日中に次のゲストが入る場合は、清掃会社が優先度を判断できるよう
     「同日チェックイン」フラグを立てる。"""
@@ -292,7 +292,7 @@ def build_cleaning_schedule(days_ahead=60):
     horizon = today + dt.timedelta(days=days_ahead)
     rows = []
 
-    for property_id in CLEANING_PROPERTY_IDS:
+    for property_id in (property_ids if property_ids is not None else CLEANING_PROPERTY_IDS):
         entry = faq.get("properties", {}).get(str(property_id), {})
         property_name = entry.get("name", str(property_id))
 
@@ -334,15 +334,7 @@ def build_cleaning_schedule(days_ahead=60):
     return rows
 
 
-@app.get("/cleaning-schedule", response_class=HTMLResponse)
-def cleaning_schedule():
-    """清掃会社にそのまま共有するための、ログイン不要の清掃予定ページ。
-    今日から2ヶ月分のチェックアウト予定を日付ごとにまとめて表示する。
-    固定の更新間隔はなく、アクセスの都度Beds24から最新データを取得して描画する
-    (新規予約・キャンセルも次のアクセス/自動更新で即反映される)。
-    開きっぱなしでも最新を保てるよう、5分おきの自動リロードを仕込んでいる。"""
-    rows = build_cleaning_schedule()
-
+def render_cleaning_schedule_html(rows, title="清掃スケジュール", horizon_label="2ヶ月"):
     by_date = {}
     for r in rows:
         by_date.setdefault(r["date"], []).append(r)
@@ -379,7 +371,7 @@ def cleaning_schedule():
     <head>
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta http-equiv="refresh" content="300">
-        <title>清掃スケジュール</title>
+        <title>{escape(title)}</title>
         <style>
             body {{ font-family: sans-serif; margin: 0; padding: 12px; background: #f7f7f7; }}
             h1 {{ font-size: 20px; }}
@@ -402,13 +394,32 @@ def cleaning_schedule():
         </style>
     </head>
     <body>
-        <h1>清掃スケジュール</h1>
-        <p class="note">チェックアウト日(清掃対応日)の一覧です(今後2ヶ月分)。開くたびに最新の予約状況を取得し、5分おきに自動更新されます。</p>
-        {sections if sections else "<p>今後2ヶ月のチェックアウト予定はありません。</p>"}
+        <h1>{escape(title)}</h1>
+        <p class="note">チェックアウト日(清掃対応日)の一覧です(今後{escape(horizon_label)}分)。開くたびに最新の予約状況を取得し、5分おきに自動更新されます。</p>
+        {sections if sections else f"<p>今後{escape(horizon_label)}のチェックアウト予定はありません。</p>"}
     </body>
     </html>
     """
     return html
+
+
+@app.get("/cleaning-schedule", response_class=HTMLResponse)
+def cleaning_schedule():
+    """清掃会社にそのまま共有するための、ログイン不要の清掃予定ページ(高円寺・あやめ・MODE)。
+    固定の更新間隔はなく、アクセスの都度Beds24から最新データを取得して描画する
+    (新規予約・キャンセルも次のアクセス/自動更新で即反映される)。
+    開きっぱなしでも最新を保てるよう、5分おきの自動リロードを仕込んでいる。"""
+    rows = build_cleaning_schedule()
+    return render_cleaning_schedule_html(rows)
+
+
+@app.get("/cleaning-schedule/ikuno-higashi", response_class=HTMLResponse)
+def cleaning_schedule_ikuno_higashi():
+    """生野東専用の清掃スケジュールページ。他物件を担当しない別の外注会社に共有するため、
+    生野東(propertyId 329647)のみを対象にする。先々の予約も把握できるよう、他物件向け
+    ページ(60日先まで)より長い180日先までを対象にする。"""
+    rows = build_cleaning_schedule(days_ahead=180, property_ids=[329647])
+    return render_cleaning_schedule_html(rows, title="清掃スケジュール(生野東)", horizon_label="半年")
 
 
 @app.get("/review", response_class=HTMLResponse)
