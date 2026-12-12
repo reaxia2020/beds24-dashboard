@@ -152,8 +152,12 @@ def process_new_messages():
     return processed
 
 
+BOOKING_NOTIFY_PROPERTY_IDS = [329647]  # kiryo生野東のみ(ユーザー指示 2026-12-12)
+
+
 def handle_booking_webhook(bookid):
     """予約Webhook受信時に、新規予約・キャンセルをオーナーへ即時LINE通知する。
+    対象はBOOKING_NOTIFY_PROPERTY_IDS(現在は生野東のみ)に限定する。
     bookid単位でreminders記録(tier: new_booking / booking_cancelled)を使い、
     同じ予約への同種通知が重複して飛ばないようにする(ステータス変更なしの
     再送・編集での再発火では何もしない)。手動ブロック(status=black)は対象外。"""
@@ -173,6 +177,9 @@ def handle_booking_webhook(bookid):
         return
 
     property_id = booking.get("propertyId")
+    if property_id not in BOOKING_NOTIFY_PROPERTY_IDS:
+        return
+
     faq = load_faq()
     property_entry = faq.get("properties", {}).get(str(property_id), {})
     property_name = property_entry.get("name", str(property_id))
