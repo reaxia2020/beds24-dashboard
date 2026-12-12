@@ -375,6 +375,8 @@ def build_cleaning_schedule(days_ahead=60, property_ids=None):
             rows.append(
                 {
                     "date": b.get("departure"),
+                    "checkin": b.get("arrival"),
+                    "checkout": b.get("departure"),
                     "property": property_name,
                     "room": room_label,
                     "guests": guests,
@@ -409,11 +411,13 @@ def render_cleaning_schedule_html(rows, title="清掃スケジュール", horizo
             channel_label = {"booking": "Booking.com", "airbnb": "Airbnb"}.get(channel, channel or "その他")
             channel_class = channel if channel in ("booking", "airbnb") else "other"
             channel_badge = f'<span class="channel channel-{channel_class}">{escape(channel_label)}</span>'
+            stay = f'<span class="stay">IN {escape(str(item.get("checkin") or ""))} → OUT {escape(str(item.get("checkout") or ""))}</span>'
             rows_html += f"""
             <li class="{"same-day" if item["same_day_checkin"] else ""}">
                 <span class="property">{escape(item["property"])}</span>
                 <span class="room">{escape(str(item["room"]))}</span>
                 <span class="guests">{item["guests"]}名</span>
+                {stay}
                 {channel_badge}
                 {badge}
             </li>
@@ -448,6 +452,7 @@ def render_cleaning_schedule_html(rows, title="清掃スケジュール", horizo
             .property {{ font-weight: bold; min-width: 160px; }}
             .room {{ color: #333; }}
             .guests {{ color: #888; }}
+            .stay {{ color: #555; font-size: 13px; }}
             .badge {{ background: #e53935; color: #fff; border-radius: 4px; padding: 2px 6px;
                       font-size: 12px; font-weight: bold; }}
             .channel {{ border-radius: 4px; padding: 2px 6px; font-size: 12px; font-weight: bold; color: #fff; }}
