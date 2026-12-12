@@ -182,9 +182,8 @@ def _truncate(text, limit):
 
 
 def send_approval_request(beds24_message_id, property_id, booking_id, guest_message, draft_reply):
-    """FAQ回答案をLINEに送り、ボタンで承認/却下できるようにする(トークンが無ければ何もしない)。"""
-    if LINE_NOTIFICATIONS_PAUSED:
-        return
+    """FAQ回答案をLINEに送り、ボタンで承認/却下できるようにする(トークンが無ければ何もしない)。
+    2026-12-12のユーザー指示により、全体停止(LINE_NOTIFICATIONS_PAUSED)とは独立して常時有効にする。"""
     token = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
     if not token:
         return
