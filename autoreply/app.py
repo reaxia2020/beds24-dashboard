@@ -18,7 +18,13 @@ from beds24_client import Beds24Client  # noqa: E402
 from . import checkin_guide, registry_check, registry_notify, registry_room_assign, storage
 from .classifier import classify_and_draft
 from .faq_knowledge_loader import load_faq
-from .line_notify import notify_irregular, reply_text, send_approval_request
+from .line_notify import (
+    notify_booking_cancelled,
+    notify_irregular,
+    notify_new_booking,
+    reply_text,
+    send_approval_request,
+)
 
 PROPERTY_IDS = [328093, 328094, 329645, 329647, 341983]
 
@@ -146,14 +152,54 @@ def process_new_messages():
     return processed
 
 
+def handle_booking_webhook(bookid):
+    """予約Webhook受信時に、新規予約・キャンセルをオーナーへ即時LINE通知する。
+    bookid単位でreminders記録(tier: new_booking / booking_cancelled)を使い、
+    同じ予約への同種通知が重複して飛ばないようにする(ステータス変更なしの
+    再送・編集での再発火では何もしない)。手動ブロック(status=black)は対象外。"""
+    if not bookid:
+        return
+    try:
+        bookings = client.get_bookings(id=bookid)
+    except Exception as e:
+        print(f"handle_booking_webhook: failed to fetch booking {bookid}: {e}")
+        return
+    if not bookings:
+        return
+
+    booking = bookings[0]
+    status = booking.get("status")
+    if status == "black":
+        return
+
+    property_id = booking.get("propertyId")
+    faq = load_faq()
+    property_entry = faq.get("properties", {}).get(str(property_id), {})
+    property_name = property_entry.get("name", str(property_id))
+    room_label = resolve_room_label(property_entry, booking.get("roomId"), booking.get("unitId"))
+    today = dt.date.today().isoformat()
+
+    if status == "cancelled":
+        if not storage.reminder_ever_sent(bookid, "booking_cancelled"):
+            notify_booking_cancelled(property_name, room_label, booking)
+            storage.mark_reminder_sent(bookid, "booking_cancelled", today)
+    else:
+        if not storage.reminder_ever_sent(bookid, "new_booking"):
+            notify_new_booking(property_name, room_label, booking)
+            storage.mark_reminder_sent(bookid, "new_booking", today)
+
+
 @app.api_route("/webhooks/beds24", methods=["GET", "POST"])
-def webhook_beds24(background_tasks: BackgroundTasks):
+def webhook_beds24(request: Request, background_tasks: BackgroundTasks):
     """Beds24からの新着メッセージ通知を受けて、新着ゲストメッセージをまとめて処理する。
-    実際のBeds24予約Webhookは `GET /webhooks/beds24?bookid=...&status=...` 形式で飛んでくる
-    (POSTのみ受け付けていたため、これまで全件405で弾かれ一度も発火していなかった)。
-    通知の中身を厳密にパースするのではなく、受信をトリガーに全物件の新着を確認する設計。
+    実際のBeds24予約WebhookはGET /webhooks/beds24?bookid=...&status=...形式で飛んでくる。
+    メッセージ処理は通知の中身を厳密にパースせず受信をトリガーに全物件の新着を確認する設計だが、
+    新規予約・キャンセルの即時LINE通知はbookidをもとに該当予約のみをピンポイントで処理する。
     処理に数秒〜十数秒かかるため、Webhook自体は即座に200を返し、処理はバックグラウンドで行う。"""
     background_tasks.add_task(process_new_messages)
+    bookid = request.query_params.get("bookid")
+    if bookid:
+        background_tasks.add_task(handle_booking_webhook, bookid)
     return {"status": "accepted"}
 
 
@@ -325,6 +371,7 @@ def build_cleaning_schedule(days_ahead=60, property_ids=None):
                     "property": property_name,
                     "room": room_label,
                     "guests": guests,
+                    "channel": b.get("channel"),
                     "same_day_checkin": (room_id, unit_id, b.get("departure"))
                     in same_day_arrival_keys,
                 }
@@ -351,11 +398,16 @@ def render_cleaning_schedule_html(rows, title="清掃スケジュール", horizo
                 if item["same_day_checkin"]
                 else ""
             )
+            channel = (item.get("channel") or "").lower()
+            channel_label = {"booking": "Booking.com", "airbnb": "Airbnb"}.get(channel, channel or "その他")
+            channel_class = channel if channel in ("booking", "airbnb") else "other"
+            channel_badge = f'<span class="channel channel-{channel_class}">{escape(channel_label)}</span>'
             rows_html += f"""
             <li class="{"same-day" if item["same_day_checkin"] else ""}">
                 <span class="property">{escape(item["property"])}</span>
                 <span class="room">{escape(str(item["room"]))}</span>
                 <span class="guests">{item["guests"]}名</span>
+                {channel_badge}
                 {badge}
             </li>
             """
@@ -391,6 +443,10 @@ def render_cleaning_schedule_html(rows, title="清掃スケジュール", horizo
             .guests {{ color: #888; }}
             .badge {{ background: #e53935; color: #fff; border-radius: 4px; padding: 2px 6px;
                       font-size: 12px; font-weight: bold; }}
+            .channel {{ border-radius: 4px; padding: 2px 6px; font-size: 12px; font-weight: bold; color: #fff; }}
+            .channel-booking {{ background: #1a73e8; }}
+            .channel-airbnb {{ background: #e53935; }}
+            .channel-other {{ background: #888; }}
         </style>
     </head>
     <body>

@@ -5,6 +5,7 @@ LINE Messaging APIのBroadcast API(友だち全員に送信)を使う。
 承認・却下はボタン付きテンプレートメッセージ(postbackアクション)で行い、
 ボタンが押された結果はWebhook(/webhooks/line)で受け取って処理する。
 """
+import datetime as dt
 import os
 
 import requests
@@ -88,6 +89,91 @@ def notify_missing_registry(entries):
         )
     except requests.RequestException:
         pass  # 通知失敗で日次バッチ全体を止めない
+
+
+def _nights(arrival, departure):
+    try:
+        a = dt.date.fromisoformat(arrival)
+        d = dt.date.fromisoformat(departure)
+        return (d - a).days
+    except (TypeError, ValueError):
+        return None
+
+
+def notify_new_booking(property_name, room_label, booking):
+    """新規予約が入った直後にオーナーへ即時LINE通知する。
+    2026-12-12のユーザー指示により、全体停止(LINE_NOTIFICATIONS_PAUSED)とは独立して常時有効にする。
+    トークンが無ければ何もしない。"""
+    token = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
+    if not token:
+        return
+
+    arrival = booking.get("arrival")
+    departure = booking.get("departure")
+    nights = _nights(arrival, departure)
+    guest_name = f'{booking.get("firstName") or ""} {booking.get("lastName") or ""}'.strip()
+    guests = (booking.get("numAdult") or 0) + (booking.get("numChild") or 0)
+    price = booking.get("price")
+    channel = booking.get("referer") or booking.get("channel") or "不明"
+
+    text = (
+        "🆕 新規予約が入りました\n"
+        f"{property_name}" + (f" / {room_label}" if room_label else "") + "\n"
+        f"{guest_name or '(氏名未設定)'} 様\n"
+        f"{arrival}〜{departure}" + (f"({nights}泊)" if nights else "") + f" {guests}名\n"
+        + (f"金額: ¥{price:,}\n" if isinstance(price, (int, float)) else "")
+        + f"経由: {channel}\n"
+        f"予約ID: {booking.get('id')}"
+    )
+
+    try:
+        requests.post(
+            BROADCAST_URL,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+            },
+            json={"messages": [{"type": "text", "text": text[:4900]}]},
+            timeout=10,
+        )
+    except requests.RequestException:
+        pass  # 通知失敗でWebhook処理全体を止めない
+
+
+def notify_booking_cancelled(property_name, room_label, booking):
+    """予約がキャンセルされた直後にオーナーへ即時LINE通知する。
+    2026-12-12のユーザー指示により、全体停止(LINE_NOTIFICATIONS_PAUSED)とは独立して常時有効にする。
+    トークンが無ければ何もしない。"""
+    token = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
+    if not token:
+        return
+
+    arrival = booking.get("arrival")
+    departure = booking.get("departure")
+    guest_name = f'{booking.get("firstName") or ""} {booking.get("lastName") or ""}'.strip()
+    channel = booking.get("referer") or booking.get("channel") or "不明"
+
+    text = (
+        "❌ 予約がキャンセルされました\n"
+        f"{property_name}" + (f" / {room_label}" if room_label else "") + "\n"
+        f"{guest_name or '(氏名未設定)'} 様\n"
+        f"{arrival}〜{departure}\n"
+        f"経由: {channel}\n"
+        f"予約ID: {booking.get('id')}"
+    )
+
+    try:
+        requests.post(
+            BROADCAST_URL,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+            },
+            json={"messages": [{"type": "text", "text": text[:4900]}]},
+            timeout=10,
+        )
+    except requests.RequestException:
+        pass  # 通知失敗でWebhook処理全体を止めない
 
 
 def _truncate(text, limit):
