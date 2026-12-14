@@ -25,7 +25,10 @@ LEASE_EXEMPT_BOOKING_IDS = {
 # 高需要期として民泊予算を優先確保しておきたい期間(例: 桜シーズン)
 # {表示名: [(開始日, 終了日), ...]}
 RESERVED_PREMIUM_WINDOWS = {
-    "kiryo MODEビル": [(dt.date(2027, 3, 20), dt.date(2027, 3, 31))],
+    "kiryo MODEビル": [
+        (dt.date(2027, 2, 24), dt.date(2027, 2, 27)),  # Bon Jovi東京ドーム
+        (dt.date(2027, 3, 20), dt.date(2027, 3, 31)),  # 桜シーズン
+    ],
     "The Nest Koenji 101": [(dt.date(2027, 3, 20), dt.date(2027, 3, 31))],
 }
 
