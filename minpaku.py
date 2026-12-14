@@ -1,4 +1,3 @@
-import calendar
 import datetime as dt
 
 ANNUAL_LIMIT_DAYS = 180
@@ -12,11 +11,16 @@ REGULATED_ROOMS = {
 
 COUNTABLE_STATUSES = {"new", "confirmed"}
 
+# 住宅宿泊事業(民泊)ではなく、定期借家等の正式な賃貸借契約に切り替えたため
+# 180日の算定対象から除外する予約。日数(28泊以上など)で自動判定すると、
+# 実際には民泊のまま長期滞在しているだけの予約まで誤って除外してしまうため、
+# 個別に確認した予約IDのみをここに追加する。
+# {予約ID: 除外理由}
+LEASE_EXEMPT_BOOKING_IDS = {
+    89313692: "7/15-8/19 高円寺101: マンスリー契約に切替",
+    96810330: "2/13-3/13 高円寺101: マンスリー契約に切替",
+}
 
-def monthly_night_threshold(arrival):
-    """マンスリー扱いとして民泊日数から除外する最低泊数。
-    暦月1ヶ月分(到着日の月の日数。2月は28/29日)を基準とする。"""
-    return calendar.monthrange(arrival.year, arrival.month)[1]
 
 # 高需要期として民泊予算を優先確保しておきたい期間(例: 桜シーズン)
 # {表示名: [(開始日, 終了日), ...]}
@@ -80,10 +84,12 @@ def compute_room_status(client, room_id, today=None, reserved_windows=None):
             continue
         arrival = dt.date.fromisoformat(b["arrival"])
         departure = dt.date.fromisoformat(b["departure"])
-        if (departure - arrival).days >= monthly_night_threshold(arrival):
-            # 暦月1ヶ月分以上はマンスリー扱いとして民泊日数にカウントしない(2月は28/29泊)
-            continue
-        used_days += _overlap_nights(arrival, departure, fy_start, fy_end)
+        # 住宅宿泊事業(民泊)として予約を受ける限り、滞在日数に関わらず全日数が
+        # 180日の算定対象になる。除外されるのは定期借家等の賃貸借契約で貸す場合のみ
+        # (LEASE_EXEMPT_BOOKING_IDSで個別に確認したもの)。ただし賃貸借契約でも
+        # 部屋は実際に埋まっているため、空き期間の計算(future_intervals)からは除外しない。
+        if b.get("id") not in LEASE_EXEMPT_BOOKING_IDS:
+            used_days += _overlap_nights(arrival, departure, fy_start, fy_end)
 
         lo = max(arrival, today)
         hi = min(departure, fy_end + dt.timedelta(days=1))

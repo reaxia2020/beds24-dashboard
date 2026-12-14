@@ -629,8 +629,11 @@ with tab_minpaku:
     st.subheader("民泊新法 180日ルール管理")
     st.caption(
         "住宅宿泊事業法の算定期間(毎年4/1正午〜翌年3/31)に基づき、"
-        "年間180日の上限に対する稼働日数と、マンスリー賃貸で埋めるべき期間を計算します。"
+        "年間180日の上限に対する稼働日数と、賃貸で埋めるべき期間を計算します。"
         " 国への届出(2ヶ月に一度)とは別に、日々の目安としてご活用ください。"
+        " ⚠️ 180日の算定は宿泊日数ベースで、Beds24/Airbnb等で「マンスリー予約」として"
+        "受けても民泊扱いの限り全日数がカウントされます。カウント対象外にするには"
+        "定期借家等の正式な賃貸借契約(minpaku登録外)で貸す必要があります。"
     )
 
     for label, (prop_id, room_id) in minpaku.REGULATED_ROOMS.items():
@@ -670,7 +673,7 @@ with tab_minpaku:
         else:
             suggestion_labels = {
                 "minpaku": "🟢 民泊で販売可",
-                "monthly": "🔵 マンスリー推奨(お得感価格)",
+                "monthly": "🔵 賃貸借契約(定期借家等)を検討",
                 "premium": "🌸 高需要期(強気価格で確保)",
             }
             rows = []
@@ -689,8 +692,10 @@ with tab_minpaku:
             premium_total = sum(g["nights"] for g in status["gaps"] if g["suggestion"] == "premium")
             if monthly_total > 0:
                 st.warning(
-                    f"民泊の残り予算(180日枠)の範囲内で、合計 **{monthly_total}泊** 分は"
-                    f" マンスリー賃貸等(お得感価格)への切り替えを検討してください。"
+                    f"民泊の残り予算(180日枠)を使い切るため、合計 **{monthly_total}泊** 分は"
+                    f" 民泊(Beds24/Airbnb等での宿泊予約)ではなく、定期借家等の正式な賃貸借契約への"
+                    f" 切り替えを検討してください。OTA上で「マンスリー予約」として受けても"
+                    f" 180日の算定対象から外れません。"
                 )
             if premium_total > 0:
                 st.success(
